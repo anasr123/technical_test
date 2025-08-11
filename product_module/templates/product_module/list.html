@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% load static %}
+{% block content %}
+
+<section class="section">
+  <div class="container">
+    <div class="level">
+      <div class="level-left">
+        <h1 class="title">Product List</h1>
+        <span class="tag is-info ml-3">{{ role }}</span>
+      </div>
+      <div class="level-right">
+        <a href="{% url 'dashboard' %}" class="button is-light">
+          <span class="icon">
+            <i class="fas fa-arrow-left"></i>
+          </span>
+          <span>Back to Dashboard</span>
+        </a>
+        {% if role == "Manager" or role == "User" %}
+        <a href="{% url 'product_module:product_create' %}" class="button is-primary ml-3">
+          <span class="icon">
+            <i class="fas fa-plus"></i>
+          </span>
+          <span>Add Product</span>
+        </a>
+        {% endif %}
+      </div>
+    </div>
+
+    {% for message in messages %}
+      <div class="notification 
+          {% if 'warning' in message.tags %}is-warning
+          {% elif 'success' in message.tags %}is-success
+          {% elif 'error' in message.tags %}is-danger
+          {% else %}is-info{% endif %}">
+        {{ message }}
+      </div>
+    {% endfor %}
+
+    <div class="table-container">
+      <table class="table is-fullwidth is-hoverable">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Description</th>
+            {% if role == "Manager" %}
+            <th>Actions</th>
+            {% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for product in products %}
+          <tr>
+            <td>
+              <a href="{% url 'product_module:product_detail' product.pk %}">{{ product.name }}</a>
+            </td>
+            <td>{{ product.description|truncatechars:50 }}</td>
+            {% if role == "Manager" or role == "User" %}
+            <td>
+              <div class="buttons">
+                <a href="{% url 'product_module:product_update' product.pk %}" class="button is-small is-warning">
+                  <span class="icon">
+                    <i class="fas fa-edit"></i>
+                  </span>
+                  <span>Edit</span>
+                </a>
+                {% if role == "Manager" %}
+                <button class="button is-small is-danger" onclick="confirmDelete('{{ product.pk }}', '{{ product.name }}')">
+                  <span class="icon">
+                    <i class="fas fa-trash"></i>
+                  </span>
+                  <span>Delete</span>
+                </button>
+                {% endif %}
+              </div>
+            </td>
+            {% endif %}
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="3" class="has-text-centered">No products found.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal" id="deleteModal">
+  <div class="modal-background"></div>
+  <div class="modal-card">
+    <header class="modal-card-head">
+      <p class="modal-card-title">Confirm Delete</p>
+      <button class="delete" aria-label="close" onclick="closeModal()"></button>
+    </header>
+    <section class="modal-card-body">
+      Are you sure you want to delete <strong id="productName"></strong>?
+      <p class="has-text-danger mt-2">This action cannot be undone!</p>
+    </section>
+    <footer class="modal-card-foot">
+      <form id="deleteForm" method="post" style="display:inline;">
+        {% csrf_token %}
+        <button class="button is-danger" type="submit">Confirm Delete</button>
+        <button class="button" type="button" onclick="closeModal()">Cancel</button>
+      </form>
+    </footer>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Delete Confirmation Handler
+function confirmDelete(productId, productName) {
+  const modal = document.getElementById('deleteModal');
+  document.getElementById('productName').textContent = productName;
+  document.getElementById('deleteForm').action = `{% url 'product_module:product_delete' 0 %}`.replace('0', productId);
+  modal.classList.add('is-active');
+}
+
+function closeModal() {
+  document.getElementById('deleteModal').classList.remove('is-active');
+}
+
+// Handle form submission with AJAX
+document.getElementById('deleteForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const form = this;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    submitBtn.classList.add('is-loading');
+    
+    fetch(form.action, {
+        method: 'POST',
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRFToken': form.querySelector('[name=csrfmiddlewaretoken]').value
+        },
+        body: new FormData(form)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Create simple notification without close button
+            const notification = document.createElement('div');
+            notification.className = `notification is-${data.message_tags || 'info'}`;
+            notification.textContent = data.message;
+            document.querySelector('.container').prepend(notification);
+            
+            // Redirect after short delay
+            setTimeout(() => {
+                window.location.href = data.redirect_url;
+            }, 1500);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        // Fallback to normal form submission
+        form.submit();
+    })
+    .finally(() => {
+        submitBtn.classList.remove('is-loading');
+        closeModal();
+    });
+});
+
+// Initialize Bulma modal behavior
+document.addEventListener('DOMContentLoaded', () => {
+  // Close modal when clicking on background
+  document.querySelector('#deleteModal .modal-background').addEventListener('click', closeModal);
+  
+  // Auto-hide notifications after 5 seconds
+  setTimeout(() => {
+      document.querySelectorAll('.notification').forEach(notification => {
+          notification.remove();
+      });
+  }, 5000);
+});
+</script>
+{% endblock %}

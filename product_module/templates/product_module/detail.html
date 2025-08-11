@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block content %}
+<section class="section">
+  <div class="container">
+    <div class="level">
+      <div class="level-left">
+        <h1 class="title">{{ product.name }}</h1>
+      </div>
+      <div class="level-right">
+        <a href="{% url 'product_module:product_list' %}" class="button is-light">
+          <span class="icon">
+            <i class="fas fa-arrow-left"></i>
+          </span>
+          <span>Back to List</span>
+        </a>
+      </div>
+    </div>
+
+    <div class="box">
+      <div class="content">
+        <p><strong>Barcode:</strong> {{ product.barcode }}</p>
+        <p><strong>Price:</strong> {{ product.price }}</p>
+        <p><strong>Stock:</strong> {{ product.stock }}</p>
+
+        {% if product.description %}
+        <p><strong>Description:</strong> {{ product.description }}</p>
+        {% endif %}
+      </div>
+
+      <div class="buttons">
+        {% if is_user_or_manager %}
+        <a href="{% url 'product_module:product_update' product.pk %}" class="button is-info">
+          <span class="icon">
+            <i class="fas fa-edit"></i>
+          </span>
+          <span>Edit</span>
+        </a>
+        {% endif %}
+
+        {% if user.is_authenticated and is_manager %}
+        <button class="button is-danger" onclick="confirmDelete()">
+          <span class="icon">
+            <i class="fas fa-trash"></i>
+          </span>
+          <span>Delete</span>
+        </button>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal" id="deleteModal">
+  <div class="modal-background"></div>
+  <div class="modal-card">
+    <header class="modal-card-head">
+      <p class="modal-card-title">Confirm Delete</p>
+      <button class="delete" aria-label="close" onclick="closeModal()"></button>
+    </header>
+    <section class="modal-card-body">
+      <div class="notification is-warning">
+        Are you sure you want to delete <strong>{{ product.name }}</strong>?
+        <p class="mt-2">This action cannot be undone!</p>
+      </div>
+    </section>
+    <footer class="modal-card-foot">
+      <form id="deleteForm" action="{% url 'product_module:product_delete' product.pk %}" method="post">
+        {% csrf_token %}
+        <button class="button is-danger" type="submit">
+          <span class="icon">
+            <i class="fas fa-trash"></i>
+          </span>
+          <span>Yes, Delete</span>
+        </button>
+        <button class="button" type="button" onclick="closeModal()">Cancel</button>
+      </form>
+    </footer>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Modal functions
+function confirmDelete() {
+  document.getElementById('deleteModal').classList.add('is-active');
+}
+
+function closeModal() {
+  document.getElementById('deleteModal').classList.remove('is-active');
+}
+
+// Enhanced form submission
+document.addEventListener('DOMContentLoaded', function() {
+  const deleteForm = document.getElementById('deleteForm');
+  const modalBackground = document.querySelector('#deleteModal .modal-background');
+  
+  // Close modal when clicking background
+  modalBackground.addEventListener('click', closeModal);
+  
+  // Handle form submission
+  deleteForm.addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    // Show loading state
+    const submitBtn = this.querySelector('button[type="submit"]');
+    submitBtn.classList.add('is-loading');
+    submitBtn.disabled = true;
+    
+    // Determine if this is an AJAX request
+    const isAjax = new FormData(this).get('ajax') === 'true';
+    
+    fetch(this.action, {
+      method: 'POST',
+      headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+      },
+      body: new FormData(this)
+    })
+    .then(response => {
+      if (!response.ok) {
+        throw new Error('Network response was not ok');
+      }
+      return response.json();
+    })
+    .then(data => {
+      if (data.success) {
+        if (data.redirect_url) {
+          // AJAX response with redirect
+          window.location.href = data.redirect_url;
+        } else {
+          // Non-AJAX fallback
+          window.location.href = "{% url 'product_module:product_list' %}";
+        }
+      }
+    })
+    .catch(error => {
+      console.error('Error:', error);
+      // Fallback to traditional form submission if fetch fails
+      this.submit();
+    })
+    .finally(() => {
+      submitBtn.classList.remove('is-loading');
+      submitBtn.disabled = false;
+    });
+  });
+});
+</script>
+
+<style>
+  .modal-card {
+    width: auto;
+    max-width: 500px;
+  }
+  .buttons {
+    margin-top: 1.5rem;
+  }
+</style>
+{% endblock %}

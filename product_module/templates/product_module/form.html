@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% load bulma_tags %}
+
+{% block content %}
+<section class="section">
+  <div class="container">
+    <div class="level">
+      <div class="level-left">
+        <h1 class="title">{{ action }} Product</h1>
+      </div>
+    </div>
+
+    {% for message in messages %}
+    <div class="notification {% if message.tags %}{{ message.tags }}{% endif %}">
+      <button class="delete" onclick="this.parentElement.remove()"></button>
+      {{ message }}
+    </div>
+    {% endfor %}
+
+    <div class="box">
+      <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        
+        {{ form|bulma }}
+        
+        <div class="field is-grouped">
+          <div class="control">
+            <a href="{% url 'product_module:product_list' %}" class="button is-light">
+              <span class="icon">
+                <i class="fas fa-arrow-left"></i>
+              </span>
+              <span>Back</span>
+            </a>
+          </div>
+          <div class="control">
+            <button type="submit" class="button is-primary">
+              <span class="icon"><i class="fas fa-save"></i></span>
+              <span>{{ action }}</span>
+            </button>
+          </div>
+          {% if action == "Update" and role == "Manager" and product.pk %}
+          <div class="control">
+            <button type="button" class="button is-danger" onclick="confirmDelete('{{ product.pk }}', '{{ product.name }}')">
+              <span class="icon"><i class="fas fa-trash"></i></span>
+              <span>Delete</span>
+            </button>
+          </div>
+          {% endif %}
+        </div>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal" id="deleteModal">
+  <div class="modal-background"></div>
+  <div class="modal-card">
+    <header class="modal-card-head">
+      <p class="modal-card-title">Confirm Delete</p>
+      <button class="delete" aria-label="close" onclick="closeModal()"></button>
+    </header>
+    <section class="modal-card-body">
+      Are you sure you want to delete <strong id="productName"></strong>?
+      <p class="has-text-danger mt-2">This action cannot be undone!</p>
+    </section>
+    <footer class="modal-card-foot">
+      <form id="deleteForm" method="post" style="display:inline;">
+        {% csrf_token %}
+        <button class="button is-danger" type="submit">Confirm Delete</button>
+        <button class="button" type="button" onclick="closeModal()">Cancel</button>
+      </form>
+    </footer>
+  </div>
+</div>
+
+<style>
+  .box {
+    border-top: 3px solid #276cda;
+    margin-top: 1rem;
+  }
+  .field.is-grouped {
+    margin-top: 1.5rem;
+    justify-content: flex-end;
+  }
+  .field.is-grouped .control:not(:last-child) {
+    margin-right: 0.5rem;
+  }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Delete Confirmation Handler
+function confirmDelete(productId, productName) {
+  const modal = document.getElementById('deleteModal');
+  document.getElementById('productName').textContent = productName;
+  document.getElementById('deleteForm').action = `{% url 'product_module:product_delete' 0 %}`.replace('0', productId);
+  modal.classList.add('is-active');
+}
+
+function closeModal() {
+  document.getElementById('deleteModal').classList.remove('is-active');
+}
+
+// Handle form submission with AJAX
+document.getElementById('deleteForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const form = this;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    submitBtn.classList.add('is-loading');
+    
+    fetch(form.action, {
+        method: 'POST',
+        headers: {
+            'X-Requested-With': 'XMLHttpRequest',
+            'X-CSRFToken': form.querySelector('[name=csrfmiddlewaretoken]').value
+        },
+        body: new FormData(form)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            const notification = document.createElement('div');
+            notification.className = `notification is-${data.message_tags || 'info'}`;
+            notification.textContent = data.message;
+            document.querySelector('.container').prepend(notification);
+            
+            setTimeout(() => {
+                window.location.href = data.redirect_url;
+            }, 1500);
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        form.submit();
+    })
+    .finally(() => {
+        submitBtn.classList.remove('is-loading');
+        closeModal();
+    });
+});
+
+// Initialize Bulma modal behavior
+document.addEventListener('DOMContentLoaded', () => {
+  // Close modal when clicking on background
+  document.querySelector('#deleteModal .modal-background').addEventListener('click', closeModal);
+  
+  // Auto-hide notifications after 5 seconds
+  setTimeout(() => {
+      document.querySelectorAll('.notification').forEach(notification => {
+          notification.remove();
+      });
+  }, 5000);
+});
+</script>
+{% endblock %}

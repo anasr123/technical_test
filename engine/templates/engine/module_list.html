@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% load static %}
+{% block content %}
+
+<section class="section">
+  <div class="container">
+    <div class="level">
+      <div class="level-left">
+        <h1 class="title">Modules</h1>
+      </div>
+      <div class="level-right">
+        <a href="{% url 'dashboard' %}" class="button is-light">
+          <span class="icon">
+            <i class="fas fa-arrow-left"></i>
+          </span>
+          <span>Back to Dashboard</span>
+        </a>
+      </div>
+    </div>
+
+    {% for message in messages %}
+      <div class="notification 
+        {% if message.tags == 'error' %}is-danger
+        {% elif message.tags == 'success' %}is-success
+        {% elif message.tags == 'warning' %}is-warning
+        {% else %}is-info{% endif %}">
+        {{ message }}
+      </div>
+    {% endfor %}
+
+    <div class="table-container">
+      <table class="table is-fullwidth is-hoverable">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>App Label</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for mod in modules %}
+          <tr>
+            <td>{{ mod.name }}</td>
+            <td>{{ mod.app_label }}</td>
+            <td>
+              {% if mod.installed %}
+                <span class="tag is-success is-light">Installed</span>
+              {% else %}
+                <span class="tag is-light">Not Installed</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if is_manager %}
+                {% if not mod.installed %}
+                  <form method="post" action="{% url 'engine:install_module' mod.slug %}" style="display:inline;">
+                    {% csrf_token %}
+                    <button class="button is-small is-primary" type="submit">
+                      <span class="icon">
+                        <i class="fas fa-download"></i>
+                      </span>
+                      <span>Install</span>
+                    </button>
+                  </form>
+                {% else %}
+                  <form method="post" action="{% url 'engine:upgrade_module' mod.slug %}" style="display:inline;">
+                    {% csrf_token %}
+                    <button class="button is-small is-info" type="submit">
+                      <span class="icon">
+                        <i class="fas fa-sync-alt"></i>
+                      </span>
+                      <span>Upgrade</span>
+                    </button>
+                  </form>
+                  
+                  <button class="button is-small is-danger" onclick="confirmUninstall('{{ mod.slug }}', '{{ mod.name }}')">
+                    <span class="icon">
+                      <i class="fas fa-trash"></i>
+                    </span>
+                    <span>Uninstall</span>
+                  </button>
+                {% endif %}
+              {% else %}
+                <span class="tag is-light">Manager only</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <p class="help">Public users can view this page. Login as manager to perform actions.</p>
+  </div>
+</section>
+
+<!-- Uninstall Confirmation Modal -->
+<div class="modal" id="uninstallModal">
+  <div class="modal-background"></div>
+  <div class="modal-card">
+    <header class="modal-card-head">
+      <p class="modal-card-title">Confirm Uninstall</p>
+      <button class="delete" aria-label="close" onclick="closeModal()"></button>
+    </header>
+    <section class="modal-card-body">
+      Are you sure you want to uninstall <strong id="moduleName"></strong>?
+      <p class="has-text-danger mt-2">This action cannot be undone!</p>
+    </section>
+    <footer class="modal-card-foot">
+      <form id="uninstallForm" method="post" style="display:inline;">
+        {% csrf_token %}
+        <button class="button is-danger" type="submit">Confirm Uninstall</button>
+        <button class="button" type="button" onclick="closeModal()">Cancel</button>
+      </form>
+    </footer>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Uninstall Confirmation Handler
+let currentSlug = '';
+
+function confirmUninstall(slug, name) {
+  const modal = document.getElementById('uninstallModal');
+  document.getElementById('moduleName').textContent = name;
+  document.getElementById('uninstallForm').action = `{% url 'engine:uninstall_module' '0' %}`.replace('0', slug);
+  modal.classList.add('is-active');
+}
+
+function closeModal() {
+  document.getElementById('uninstallModal').classList.remove('is-active');
+}
+
+// Initialize Bulma modal behavior
+document.addEventListener('DOMContentLoaded', () => {
+  // Close modal when clicking on background
+  document.querySelector('#uninstallModal .modal-background').addEventListener('click', closeModal);
+});
+</script>
+{% endblock %}
